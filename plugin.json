@@ -1,0 +1,12 @@
+{
+  "name": "codex-fusion",
+  "displayName": "反重力 × GPT-6.2-Sol 极简双核工作流",
+  "version": "3.1.0",
+  "description": "反重力 Gemini 主控开发实机 + 本机 Codex GPT-6.2-Sol 双盲架构规划、代码与多模态视觉单趟联合终审（--mode review）、零业务耦合 CDP 几何探针与无状态 Git 图谱 2 轮硬刹车的极简工作流插件。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "按 codex-fusion L 档启动双盲架构设计（Gemini + Sol-XH），选单一最优基底嫁接长处",
+    "在真实窗口实机与 dom-layout-audit 零违规后，运行 codex-fusion 单趟终审",
+    "运行 codex-retro 复盘近期 scoreboard 数据并执行 health-gate 巡检"
+  ]
+}

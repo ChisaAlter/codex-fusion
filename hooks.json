@@ -1,0 +1,16 @@
+{
+  "codex-fusion-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./skills/codex-fusion/scripts/hook-guard.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

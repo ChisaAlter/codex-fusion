@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="agyCore" x1="16" y1="20" x2="84" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="solCore" x1="44" y1="20" x2="112" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="fusionBadge" x1="14" y1="14" x2="114" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 高对比度双主题自适应底盘（四周留 12px 边距：12..116） -->
+  <rect x="12" y="12" width="104" height="104" rx="26" fill="url(#fusionBadge)" stroke="#94A3B8" stroke-width="2.5"/>
+  <rect x="16" y="16" width="96" height="96" rx="22" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5"/>
+
+  <!-- 左轨：反重力 Gemini 青蓝引力环 -->
+  <path d="M74 34C56.3269 27.5 36.5 36.8 31.2 54.8C25.9 72.8 36.2 91.6 54 96.2" stroke="url(#agyCore)" stroke-width="8.5" stroke-linecap="round"/>
+  <circle cx="38" cy="44" r="5.5" fill="#38BDF8" stroke="#0F172A" stroke-width="2"/>
+
+  <!-- 右轨：Codex GPT-6.2-Sol 恒星金橙环 -->
+  <path d="M54 94C71.6731 100.5 91.5 91.2 96.8 73.2C102.1 55.2 91.8 36.4 74 31.8" stroke="url(#solCore)" stroke-width="8.5" stroke-linecap="round"/>
+  <circle cx="90" cy="84" r="5.5" fill="#FBBF24" stroke="#0F172A" stroke-width="2"/>
+
+  <!-- 双核交汇门禁棱镜与四芒中心核 -->
+  <polygon points="64,38 90,64 64,90 38,64" fill="#0F172A" fill-opacity="0.72" stroke="#E2E8F0" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M64 45L69.2 58.8L83 64L69.2 69.2L64 83L58.8 69.2L45 64L58.8 58.8Z" fill="#F8FAFC"/>
+  <circle cx="64" cy="64" r="4.5" fill="#0EA5E9"/>
+</svg>
