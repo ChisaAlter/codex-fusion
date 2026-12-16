@@ -1,30 +1,28 @@
 ---
 name: codex-fusion
 description: >-
-  仅适用于高风险架构重构、跨模块公共契约/IPC/Schema 变更、鉴权密钥与并发状态机攻关，
-  或用户明确点名调用 Codex 设计与终审的场景；常规中小需求默认免调直通。
+  适用于高风险架构重构、跨模块公共契约/IPC/Schema 变更、鉴权密钥与并发状态机，
+  或用户明确要求独立设计、交叉审查、图文联合验收的场景。常规中小需求默认直通。
 ---
 
-# 反重力 × GPT-6.2-Sol 按需单趟双核工作流
+# Agent Fusion 双 Agent 工作流
 
-## 1. 触发边界（默认免调，按风险按需启用）
-- **默认直通（不调 Codex）**：常规单模块功能、日常 Bug 修复、局部 UI/样式/文案微调、补测、脚本与文档改动。直接完成编码 + 定向本地/实机核验 + CI 交付。
-- **高风险或用户点名才启用**：仅在跨模块公共契约改动、零基重构、鉴权/密钥/并发核心状态机，或用户明确要求 Codex 设计/审查时使用本技能。涉大前端整页/核心布局重构时按全局规则先锁原型。
+## 路由
 
-## 2. 三级算力标尺
+当前对话的 Agent 担任主控。脚本路径相对于本技能目录，使用 [fusion.mjs](./scripts/fusion.mjs)。有配置文件时通过 `--config <file.json>` 或 `CODEX_FUSION_CONFIG` 选择评审与模型。缺省使用本机 Codex。已有 Antigravity 私有网关配置的用户也可沿用 [codex-bridge.mjs](./scripts/codex-bridge.mjs)。
 
-| 档位 | 强度 | 适用范围 | 协同策略 | 超时 |
-|---|---|---|---|---|
-| **直通** | 免调 | 常规功能/修复、局部 UI、测试、脚本与文档 | 本地定向验证 + CI 直通，不调用 Codex | — |
-| **L** | `high` | 跨模块契约/较大重构、或用户点名审查 | 定稿后 **1 趟** `high` 终审（小改动自动钳制 `high`） | `240s` |
-| **X** | `xhigh` | 零基重设计、鉴权/密钥/并发核心状态机 | 前置拆旧骨架/不变量设计（读 [design-red-flags.md](./references/design-red-flags.md)）；收尾 **1 趟**终审 | `360s` |
+| 风险 | 使用场景 | 主控动作 |
+|---|---|---|
+| 常规 | 单模块功能、Bug 修复、局部 UI、测试、脚本与文档 | 直接实现，定向验证与 CI |
+| 高风险 | 跨模块公共契约、较大重构或用户要求 | 定稿后一次 `review` |
+| 独立设计 | 零基重设计、鉴权密钥与并发状态机 | 双方先独立设计，主控整合并实现，最后一次 `review` |
 
-## 3. 单趟收敛闭环（拒绝循环审查）
-1. **先本地定向定稿**：一次完成编码、受影响范围单测/静态门禁与关键实机核验（仅大前端重构需要跑 [dom-layout-audit.mjs](./scripts/dom-layout-audit.mjs)）。严禁边写代码边刷 Codex。
-2. **最多 1 趟终审（`--mode review`）**：读 [review-rubric.md](./references/review-rubric.md) 写 `<task_tmp>/brief.md`，调 [codex-bridge.mjs](./scripts/codex-bridge.mjs) 一趟审完（结束清 `<task_tmp>`）：
-   - 纯代码/后端：`node ".../codex-bridge.mjs" --mode review --tier <high|xhigh> --cwd "<repo>" --brief "<task_tmp>/brief.md" --out "<task_tmp>/r1.md"`
-   - 大前端重构对照：同趟追加 `--image "<原型图>" --image "<实机图...>"`（`2~6` 张，一次审完）。
-3. **P0-only 阻断与硬停规则**：
-   - 只因确定性 **P0 真缺陷**（必现崩溃、数据损坏/丢失、安全/鉴权绕过、核心需求漏做、严重 UI 不可用）阻断；非 P0 建议由主代理直接判断是否顺手修补并本地定向复验，**禁止因修补小缺陷重新发起整轮审查**。
-   - 若首趟确有大范围 P0 阻断且修补牵动核心逻辑，**至多 1 次**闭集 `high` 核销（仅核销首趟 P0，禁新开议题）。
-   - 同一改动链累计 **2 次失败（含 `BLOCK` 与超时，跨切分支按改动文件重叠识别）** 时，桥接器直接 `exit 2` 硬刹车——**立刻停手向用户汇报由用户拍板，严禁切分支重置计数或继续循环刷审**。
+## 主控流程
+
+1. 需要双盲设计时，读 [设计手册](./references/design-red-flags.md)。主控先独立形成方案，传给设计 Agent 的简报仅含需求和约束。调用 `node scripts/fusion.mjs --mode exec --tier xhigh --cwd <repo> --brief <requirements.md> --out <peer.md>`，再选一个基底整合。
+2. 实现并本地定向验证。大前端重构锁定原型，在真实窗口核验并调用 [布局探针](./scripts/dom-layout-audit.mjs)。
+3. 按 [审查规范](./references/review-rubric.md) 整理简报。调用 `node scripts/fusion.mjs --mode review --session <task-id> --cwd <repo> --brief <brief.md> --out <r1.md>`。图文联合审查按顺序追加 `--image <原型> --image <实机>`，共 2~6 张。每个任务独立目录和 ID，复核沿用同一 ID。
+4. 仅明确的 P0 缺陷阻断。读取 JSON 的 `verdict` 和报告。审查退出码 `0` 表示 PASS，`3` 表示 BLOCK，`1` 表示执行或裁决错误，`2` 表示已达上限。小建议由主控判断并定向复验。
+5. 首轮 P0 修补牵动核心逻辑时，最多一次闭集复核，追加 `--prev-review <r1.md>` 并将输出改为 `--out <r2.md>`。复核只检查原阻断项与修补引入的致命错误。超时、无效裁决也计入默认两轮预算。达到上限后向用户报告并交由用户裁决。
+
+独立 CLI 的 `--mode run` 会启动可写主控，适用于用户要求把实现交由已配置主控执行的情形。主控或评审已经处于该流程中时，按收到的职责完成当前步骤，避免递归启动工作流。

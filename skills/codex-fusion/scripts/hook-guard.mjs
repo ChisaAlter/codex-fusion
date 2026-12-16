@@ -70,7 +70,7 @@ if (toolName === "run_command") {
     if (BARE_CODEX_EXEC_RE.test(trimmed) && !HELP_OR_VERSION_RE.test(trimmed)) {
       emit({
         decision: "deny",
-        reason: "检测到裸调 codex exec（易命中旧版 CLI 或丢失单代理护栏）。请统一通过 codex-bridge.mjs 调用。",
+        reason: "请通过 fusion.mjs 或兼容入口 codex-bridge.mjs 调用 Codex，以应用当前评审配置。",
       });
     }
   }

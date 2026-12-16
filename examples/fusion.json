@@ -1,0 +1,11 @@
+{
+  "agents": {
+    "primary": { "runtime": "codex" },
+    "reviewer": { "runtime": "claude-code", "model": "sonnet" }
+  },
+  "workflow": {
+    "default_review": false,
+    "blind_design": true,
+    "max_review_rounds": 2
+  }
+}
