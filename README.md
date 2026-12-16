@@ -1,109 +1,142 @@
-# 反重力 × GPT-6.2-Sol 极简双核工作流（`codex-fusion`）
+# Agent Fusion · 双 Agent 协作
 
 <p align="center">
   <img src="./assets/logo.svg" alt="codex-fusion logo" width="96" height="96" />
 </p>
 
-`codex-fusion` 是面向 **反重力（Antigravity）** 的极简双核协同插件：**Gemini** 负责主控编码与真实窗口实机验证，**Codex `codex/gpt-6.2-sol`（`high` / `xhigh` / `max`）** 按需负责异族架构拆台与双盲设计（`--mode exec`），以及代码 + 多模态视觉单趟联合终审（`--mode review`）。
+`codex-fusion` 让主控负责实现与验证，让独立的评审 Agent 检查高风险变更。两边可以使用不同的 CLI、不同的模型，也可以使用同一个模型的独立会话。常规改动只跑主控，架构任务可以先独立设计再整合。评审只阻断明确的 P0，默认最多两轮。
 
-> 本 `README.md` 仅供人类查阅，不注入对话上下文。在 Antigravity 中安装后可在 [codex-fusion](customization://codex-fusion) 面板启停插件。
+支持 **Codex、Claude Code、Gemini CLI、OpenCode、ACP v1 和自定义命令**。使用 Node.js 22.13+、Git 和所选 Agent 的 CLI，项目本身没有 npm 依赖。运行前在各自 CLI 中完成登录和模型配置。
 
-## 核心设计原则
+## 先预览，再运行
 
-- **默认免调，按风险按需启用**：常规单模块功能、Bug 修复、局部 UI、测试、脚本与文档改动直接走本地定向验证与 CI；仅在跨模块公共契约变更、零基重构、鉴权/密钥/并发状态机或用户点名时启用 Codex。
-- **P0-only 单趟联合终审**：代码审查与多模态视觉对照在 `--mode review` 中一趟完成（支持 2~6 张异源截图 SHA-256 去重与魔数校验），存量 `HEAD` 行为与只读净室环境自动豁免，严禁过度防御式挑刺。
-- **零外部依赖、零隐藏锁账本、零合入死锁**：无 `npm` 依赖，纯 Node.js ESM；基于 `scoreboard.jsonl` 与 Git `(anchorOid, branch, changedFiles)` 祖先图谱实现跨提交/防切分支绕过的 2 轮 `exit 2` 硬刹车，同时在 `main`/`master` 共享默认分支按 `sessionKey` 隔离并行会话。
-- **四环生长与三向分流（`codex-retro`）**：实战失误按「二次复现准入（Rule of Two）」沉淀，优先 **A 沉入确定性脚本（0 Token）→ B 沉入按需参考文档 → C 原位改写主核**，并由 `health-gate.mjs` 守住容量、CSO、死链与禁词红线。
-
-## 目录结构
-
-```text
-codex-fusion/
-├── plugin.json                                     # Antigravity 插件清单
-├── hooks.json                                      # PreToolUse 轻量无状态钩子 (timeout: 5s)
-├── assets/logo.svg                                 # 插件图标
-├── rules/AGENTS.md                                 # 4 行极薄全局路由指针 (<= 600B)
-├── skills/
-│   ├── codex-fusion/
-│   │   ├── SKILL.md                                # 主工作流内核 (<= 4,500B)
-│   │   ├── scripts/
-│   │   │   ├── codex-bridge.mjs                    # 单趟代码+视觉桥接器 + 闭集 R2 + Git 图谱 2 轮硬刹车
-│   │   │   ├── dom-layout-audit.mjs                # 零项目类名耦合的通用 Chromium/Electron CDP 几何探针
-│   │   │   ├── health-gate.mjs                     # 容量、死链、CSO 与禁词单一真源巡检器
-│   │   │   └── hook-guard.mjs                      # 复用 health-gate 规则真源的无状态钩子守卫
-│   │   └── references/
-│   │       ├── review-rubric.md                    # 高信噪比单趟审查规范与简报模板
-│   │       └── design-red-flags.md                 # 深模块、删除测试与旧骨架废除表
-│   └── codex-retro/
-│       └── SKILL.md                                # 复盘三向分流技能
-├── plugin-data/                                    # 演进账本（已脱敏，部署时放到 ~/.gemini/config/plugin-data/codex-fusion/）
-│   ├── scoreboard.md                               # 各版本实测表现与演进总结（v2.0 → v3.2.1）
-│   ├── pitfalls-candidates.md                      # 实战失误观察候选池与晋升记录（PF-01 ~ PF-15）
-│   └── scoreboard.jsonl                            # 脱敏后的历史实测运行记录（132 条）
-└── docs/
-    └── companion-global-rules.md                   # 配套全局规则参考（源自 ~/.gemini/config/GEMINI.md）
+```bash
+git clone https://github.com/ChisaAlter/codex-fusion.git
+cd codex-fusion
+node skills/codex-fusion/scripts/fusion.mjs --config examples/fusion.json --mode run --risk design --dry-run
 ```
 
-## 快速安装
+`--dry-run` 输出角色、模型、读写权限和条件步骤，跳过 CLI 调用、工作区写入和记账。`onBlock` 表示仅首轮阻断后才会执行。示例采用 Codex 主控、Claude Code 评审。[示例配置](./examples/fusion.json)
 
-1. **克隆到 Antigravity 插件目录**：
+### 已经在编辑器或 Agent 里工作
+
+当前宿主负责实现。把需求、改动边界、重点文件和验证结果写入简报，使用 `review` 审查工作区。省略配置时使用本机 Codex，也可以只配置 `agents.reviewer`。
+
+```bash
+node skills/codex-fusion/scripts/fusion.mjs --mode review \
+  --config examples/fusion.json --cwd /path/to/repo --session checkout-42 \
+  --brief /tmp/checkout-42/brief.md --out /tmp/checkout-42/r1.md
+```
+
+- 独立设计使用 `--mode exec --tier xhigh` 和只含需求约束的简报。主控先形成自己的方案，再读取对方的结果。
+- 联合验收在 `review` 命令追加 `--image prototype.png --image actual.png`，按原型、实机顺序传 2~6 张图片。脚本检查文件头与 SHA-256，至少要有两份不同内容。图像能力还取决于所选模型。
+- 需要复核时沿用 `--session`，追加 `--prev-review /tmp/checkout-42/r1.md` 并指定另一份 `--out`。复核只检查原阻断项和修补引入的致命错误。
+
+### 由 CLI 启动可写主控
+
+```bash
+node skills/codex-fusion/scripts/fusion.mjs --mode run --risk high \
+  --config examples/fusion.json --cwd /path/to/repo --session checkout-42 \
+  --brief /tmp/checkout-42/requirements.md --out /tmp/checkout-42/report.md
+```
+
+| `--risk` | 执行顺序 |
+| --- | --- |
+| `normal`（默认） | 主控实现和验证。可用 `workflow.default_review` 开启常规任务评审 |
+| `high` | 主控实现和验证 → 独立评审 |
+| `design` | 双方各自收到同一简报 → 主控读两份方案后实现和验证 → 独立评审 |
+
+开启审查时，首次 `BLOCK` 且预算允许，主控按报告修复一次，再由评审闭集核销。第一轮报告保存为 `<out>.r1.md`。超时或无效裁决会停止当前运行，按同一任务重试时仅重跑评审。需要图文验收时，在实现后采集新截图，使用上面的 `review` 命令。
+
+## 替换 Agent 和模型
+
+编辑 JSON 文件，用 `--config` 或 `CODEX_FUSION_CONFIG` 指定路径。配置只从显式指定的文件加载。`primary` 和 `reviewer` 负责实现和评审，`design` 与 `visual` 分别负责独立设计和图文联合审查，省略时沿用 `reviewer`。
+
+```json
+{
+  "agents": {
+    "primary": { "runtime": "claude-code", "model": "sonnet" },
+    "reviewer": { "runtime": "codex", "effort": "high" },
+    "design": { "runtime": "opencode", "model": "provider/model" },
+    "visual": { "runtime": "gemini" }
+  },
+  "workflow": {
+    "default_review": false,
+    "blind_design": true,
+    "max_review_rounds": 2
+  }
+}
+```
+
+将 `provider/model` 换为本机已配置的模型 ID。所有 CLI 都可以省略 `model` 使用自身默认模型。`executable` 可指定可执行文件或 JS 入口，含目录的相对路径按配置文件所在目录解析。Windows 可直接填写 `.exe` 或 npm 包的 `.js` 入口。`workflow.blind_design` 控制 `design` 的前置双方案，`max_review_rounds` 可以设为 1 或 2。
+
+| `runtime` | 执行方式 | 评审约束 |
+| --- | --- | --- |
+| `host` | 当前宿主，仅可作为 `primary`，也是默认主控 | 宿主调用 `exec` 或 `review` |
+| `codex` | `codex exec`，CLI ≥ 0.166.0 | `read-only` 沙箱，使用末次消息文件 |
+| `claude-code` | `claude -p`，通过流式 JSON 传文本和图片 | `plan`，工具限 Read、Glob、Grep |
+| `gemini` | `gemini` 非交互 JSON，图片经 `--acp` 传入 | `plan`，视觉任务需要支持 ACP 的版本 |
+| `opencode` | `opencode run --format json` | `plan` Agent，使用 `--file` 传图 |
+| `acp` | 通过标准输入输出与 ACP v1 Agent 通信 | 默认请求 `plan`，校验图片能力和 `end_turn` |
+| `command` | 外部进程读取一份 JSON，返回一份 JSON | 由外部适配器落实 `readOnly` |
+
+`run` 实现阶段分别使用 Codex `workspace-write`、Claude Code `acceptEdits`、Gemini `auto_edit`、OpenCode `build`。各 CLI、插件和自定义命令依照其实际权限执行。请使用信任的配置文件。模型授权、可用工具和图像格式支持由对应运行时决定。
+
+### 接入 ACP 或其他 Agent
+
+标准 ACP 客户端为每次调用建立独立会话。`readMode` 可改为服务端提供的只读模式 ID，`writeMode` 省略时采用服务端默认值。需要交互授权的工具请求会被取消。模型切换优先使用 `session/set_config_option`，也支持 `session/set_model`。
+
+```json
+{ "agents": { "reviewer": { "runtime": "acp", "executable": "gemini", "args": ["--acp"], "readMode": "plan" } } }
+```
+
+自定义 CLI、API 或本地模型可以用 `command` 接入。`args` 是原样传给进程的字符串数组，工作目录为 `--cwd`，进程直接启动。凭据由适配器从环境读取。
+
+```json
+{ "agents": { "reviewer": { "runtime": "command", "executable": "./my-agent.mjs", "model": "local-model" } } }
+```
+
+标准输入包含 `version: 1`、`role`、`mode`、`model`、`tier`、`readOnly`、`instructions`、`prompt` 和 `images`。图片项含临时文件绝对路径 `path` 与类型 `mime`，调用结束后清理。标准输出返回 `{"text":"报告正文","usage":{"input_tokens":120}}`，`usage` 可省略。审查报告末行须包含裁决，其他模式返回非空正文即可。
+
+```text
+<!-- gpt-review-verdict: {"verdict":"PASS","important":0,"pre_existing":0,"nit":0,"spec_gaps":0} -->
+```
+
+## 裁决与重试
+
+| 退出码 | 含义 |
+| --- | --- |
+| `0` | 执行成功，启用审查时要求有效 `PASS` |
+| `1` | 参数、进程、超时、缺失裁决或协议错误 |
+| `2` | 本轮开始前已达到审查上限，交由用户决定 |
+| `3` | 有效 `BLOCK`，或 `important` / `spec_gaps` 大于 0 |
+
+标准输出为 JSON。`ok` 和 `status` 表示本次工作流结果，`processStatus` 保留底层退出码。`run` 的 `steps` 逐步记录耗时、角色、模型及各 CLI 返回的原始用量。`BLOCK`、评审进程失败和无效裁决会计入预算，`PASS` 重置连续失败数。仅只读步骤遇到指定瞬态网络错误时在同次调用内重试一次。
+
+- 每个任务使用独立输出目录和稳定的 `--session`。会话标识依次取自参数、`CODEX_FUSION_SESSION`、Antigravity 的 `/brain/<id>/`，最后按简报绝对路径与输出目录生成。主分支 `main/master` 按会话隔离，特性分支通过 Git 基线、祖先关系和最多 80 个变更路径关联，统计窗口为 3 小时。
+- `CODEX_FUSION_DATA_DIR` 默认指向 `~/.gemini/config/plugin-data/codex-fusion`，首次运行自动创建 `scoreboard.jsonl`。运行期间同一改动链互斥，结束后释放。历史账本的 `ok` 仅表示进程成功，统计时请以裁决为准。
+- `--tier high|xhigh|max` 对应每次进程 240 / 360 / 540 秒。支持 `effort` 配置的运行时为 Codex 和 Claude Code。小改动与复核默认使用 `high`，首审达到 40 个文件或 1500 行增删时自动从 `high` 升到 `xhigh`，`--force-tier` 可固定档位。
+
+## Antigravity 与 v3 迁移
 
 ```bash
 git clone https://github.com/ChisaAlter/codex-fusion.git ~/.gemini/config/plugins/codex-fusion
 ```
 
-2. **（可选）初始化演进账本目录**：
+插件标识、[路由](./rules/AGENTS.md)、[主技能](./skills/codex-fusion/SKILL.md)、[复盘技能](./skills/codex-retro/SKILL.md) 和原 [codex-bridge.mjs](./skills/codex-fusion/scripts/codex-bridge.mjs) 入口保留。旧入口无配置时沿用 `codex/gpt-6.2-sol`、`http://127.0.0.1:3425/backend-api/codex`、`~/.codex/magpie-desktop-models.json` 和旧上下文参数。新入口及显式配置默认使用本机 CLI 连接设置。Codex 仍支持 `CODEX_FUSION_CODEX_EXE`、`CODEX_FUSION_MODEL`、`CODEX_FUSION_GATEWAY_URL`（`off` 关闭网关注入）与 `CODEX_FUSION_CATALOG_PATH`。
 
-`codex-bridge.mjs` 默认读写 `~/.gemini/config/plugin-data/codex-fusion/`（平时 0 Token 常驻开销）。如需沿用本仓库的演进记录模板，可将 `plugin-data/` 复制过去；否则首次运行会自动创建空账本。
+v4 的阻断退出码改为 `3`，接入 CI 时请同步更新判断。`custom-review` 和 `visual-gate` 沿用相同裁决协议。旧 `review-uncommitted` 命令仅调用 Codex 原生审查并返回进程执行结果，自动化门禁请使用 `review`。
 
-3. **（可选）合并配套全局规则**：
-
-参考 [companion-global-rules.md](./docs/companion-global-rules.md)，按需将前端原型分层、定向实机验证、禁止过度防御等规则块合并到 `~/.gemini/config/GEMINI.md`。
-
-4. **运行健康门禁自检**：
+## 验证与资料
 
 ```bash
-node ~/.gemini/config/plugins/codex-fusion/skills/codex-fusion/scripts/health-gate.mjs
+node --test tests/fusion.test.mjs
+node skills/codex-fusion/scripts/health-gate.mjs
+node skills/codex-fusion/scripts/dom-layout-audit.mjs --cdp-port 9222 --require-storage --out /tmp/layout-audit.json
 ```
 
-## 环境变量配置（`codex-bridge.mjs`）
+自动化测试使用临时 Git 仓库和本地替身进程。最后一条命令用于已开放 CDP 端口的 Chromium / Electron 窗口。
 
-所有本机差异均可通过环境变量覆盖，无需修改源码：
+[评审简报](./skills/codex-fusion/references/review-rubric.md) · [独立设计手册](./skills/codex-fusion/references/design-red-flags.md) · [历史表现](./plugin-data/scoreboard.md) · [经验候选池](./plugin-data/pitfalls-candidates.md) · [Antigravity 全局规则参考](./docs/companion-global-rules.md)
 
-| 环境变量 | 默认值 | 说明 |
-| :--- | :--- | :--- |
-| `CODEX_FUSION_CODEX_EXE` | 自动探测（Windows 优先 `OpenAI.Codex` Appx，其次 `PATH` 中的 `codex`） | 指定 `codex` CLI 可执行文件绝对路径（要求版本 `>= 0.166.0`） |
-| `CODEX_FUSION_GATEWAY_URL` | `http://127.0.0.1:3425/backend-api/codex` | 自定义 Codex API 网关地址；设为 `off` 或空字符串则不注入 `openai_base_url`，直连 Codex 默认端点 |
-| `CODEX_FUSION_MODEL` | `codex/gpt-6.2-sol` | 指定审查与设计使用的模型标识 |
-| `CODEX_FUSION_CATALOG_PATH` | `~/.codex/magpie-desktop-models.json` | 本地模型目录文件（存在时自动剥离 `multi_agent*` 字段避免子代理超时） |
-| `CODEX_FUSION_DATA_DIR` | `~/.gemini/config/plugin-data/codex-fusion` | 覆盖 `scoreboard.jsonl` 等演进账本存放目录 |
-
-## 常用命令示例
-
-```bash
-# 1. 纯代码高风险单趟终审
-node ./skills/codex-fusion/scripts/codex-bridge.mjs \
-  --mode review --tier high --cwd "/path/to/repo" \
-  --brief "/tmp/brief.md" --out "/tmp/r1.md"
-
-# 2. 大前端重构：代码 + 原型图/实机图单趟联合终审（2~6 张）
-node ./skills/codex-fusion/scripts/codex-bridge.mjs \
-  --mode review --tier xhigh --cwd "/path/to/repo" \
-  --brief "/tmp/brief.md" \
-  --image "/tmp/prototype.png" --image "/tmp/real-window.png" \
-  --out "/tmp/r1.md"
-
-# 3. 通用 Chromium / Electron CDP 几何破版探针
-node ./skills/codex-fusion/scripts/dom-layout-audit.mjs \
-  --cdp-port 9222 --require-storage --out "/tmp/layout-audit.json"
-
-# 4. 插件健康门禁巡检（容量、CSO、死链、禁词）
-node ./skills/codex-fusion/scripts/health-gate.mjs
-```
-
-## 文档与脚本导航
-
-- 全局路由与主工作流：[AGENTS.md](./rules/AGENTS.md) ｜ [codex-fusion/SKILL.md](./skills/codex-fusion/SKILL.md) ｜ [codex-retro/SKILL.md](./skills/codex-retro/SKILL.md)
-- 按需参考手册：[review-rubric.md](./skills/codex-fusion/references/review-rubric.md) ｜ [design-red-flags.md](./skills/codex-fusion/references/design-red-flags.md)
-- 确定性脚本：[codex-bridge.mjs](./skills/codex-fusion/scripts/codex-bridge.mjs) ｜ [dom-layout-audit.mjs](./skills/codex-fusion/scripts/dom-layout-audit.mjs) ｜ [health-gate.mjs](./skills/codex-fusion/scripts/health-gate.mjs) ｜ [hook-guard.mjs](./skills/codex-fusion/scripts/hook-guard.mjs)
-- 演进账本与配套规则：[scoreboard.md](./plugin-data/scoreboard.md) ｜ [pitfalls-candidates.md](./plugin-data/pitfalls-candidates.md) ｜ [companion-global-rules.md](./docs/companion-global-rules.md)
+角色拆分参考 Aider 的 Architect / Editor，能力协商与消息传输参考 ACP。各 CLI 的参数和输出格式以对应项目的实现为依据。[Aider](https://github.com/Aider-AI/aider/blob/main/aider/coders/architect_coder.py) · [Agent Client Protocol](https://github.com/agentclientprotocol/agent-client-protocol) · [Codex](https://github.com/openai/codex) · [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) · [Gemini CLI](https://github.com/google-gemini/gemini-cli) · [OpenCode](https://github.com/anomalyco/opencode)
